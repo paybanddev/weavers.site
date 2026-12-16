@@ -667,7 +667,7 @@ function heroIn(){
   return tl;
 }
 
-/* ----- splash: 3D loom — gold warps drop in, coloured wefts weave over/under into a kilim, ~1.8s ----- */
+/* ----- splash: 3D loom — gold warps drop in, coloured wefts weave over/under into a kilim, ~2.5s ----- */
 function loom(){
   const L=$('#loom'),cv=$('canvas',L),g=cv.getContext('2d'),mark=$('.mark',L);
   const dpr=DPR(),W=innerWidth,H=innerHeight;
@@ -696,7 +696,8 @@ function loom(){
     return [W/2+x2*s,H/2+y1*s,s];
   };
   const clamp=v=>v<0?0:v>1?1:v,eo=t=>1-Math.pow(1-t,3),eio=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
-  const T={warpEnd:480,weftStart:200,weftSpan:640,weftDur:300,cam:1180,markIn:1060,fade:1440,end:1800};
+  const SL=1.4; /* pace: 1 = 1.8s, 1.4 ≈ 2.5s */
+  const T={warpEnd:480*SL,weftStart:200*SL,weftSpan:640*SL,weftDur:300*SL,cam:1180*SL,markIn:1060*SL,fade:1440*SL,end:1800*SL};
   const x0=-cw/2,y0=-ch/2,mid=(N-1)/2;
   let started=false,t0=0;
   function frame(now){
@@ -709,7 +710,7 @@ function loom(){
     const ww=Math.max(1,cell*.2);
     g.lineCap='round';
     for(let i=0;i<N;i++){
-      const st=Math.abs(i-mid)/mid*160,p=eo(clamp((t-st)/(T.warpEnd-160)));
+      const st=Math.abs(i-mid)/mid*160*SL,p=eo(clamp((t-st)/(T.warpEnd-160*SL)));
       if(p<=0)continue;
       const x=x0+i*cell,a=P(x,y0-cell*.6,0),b=P(x,y0-cell*.6+(ch+cell*1.2)*p,0);
       g.strokeStyle='rgba(238,197,91,.85)';g.lineWidth=ww*a[2];
@@ -747,7 +748,7 @@ function loom(){
         g.beginPath();g.arc(S[0],S[1],cell*.32*S[2],0,6.283);g.fill();g.shadowBlur=0;}
     }
     // darken the finished carpet and reveal the wordmark
-    const m=eo(clamp((t-T.markIn)/320));
+    const m=eo(clamp((t-T.markIn)/(320*SL)));
     if(m>0){g.fillStyle=`rgba(0,0,0,${.7*m})`;g.fillRect(0,0,W,H)}
     mark.style.opacity=m;mark.style.transform=`translate(-50%,-50%) scale(${.94+.06*m})`;
     // hand over to the hero
