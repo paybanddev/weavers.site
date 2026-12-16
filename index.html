@@ -35,16 +35,10 @@ p{text-wrap:pretty}
 .dia{display:inline-block;flex:none;width:.55em;height:.55em;background:currentColor;transform:rotate(45deg);vertical-align:.12em}
 
 /* ---------- loom intro ---------- */
-#loom{position:fixed;inset:0;z-index:50;background:var(--k);display:grid;place-items:center;overflow:hidden;cursor:pointer}
-#loom .warp{position:absolute;inset:0;display:flex;justify-content:space-between;padding:0 3vw}
-#loom .warp i{width:1px;height:100%;background:linear-gradient(var(--g),rgba(238,197,91,.25));transform-origin:top;transform:scaleY(0)}
-#loom .weft{position:absolute;inset:0}
-#loom .weft i{position:absolute;left:0;right:0;height:2px;transform:scaleX(0)}
-#loom .mark{position:relative;width:min(520px,72vw);color:var(--g)}
-#loom .mark .wm{position:relative;background:none}
-#loom .mark .wm b{display:block;height:calc(100%/14);background:var(--g);transform:scaleX(0)}
-#loom .mark p{margin:22px 0 0;text-align:center;opacity:0;color:var(--g)}
-#loom .skip{position:absolute;bottom:max(24px,env(safe-area-inset-bottom));right:24px;color:rgba(252,246,235,.6);font-size:13px}
+#loom{position:fixed;inset:0;z-index:50;background:#000;overflow:hidden}
+#loom canvas{position:absolute;inset:0;width:100%;height:100%}
+#loom .mark{position:absolute;left:50%;top:50%;width:min(400px,62vw);transform:translate(-50%,-50%);color:var(--g);text-align:center;opacity:0;will-change:opacity,transform}
+#loom .mark p{margin:16px 0 0;color:var(--g)}
 
 /* ---------- header ---------- */
 header{position:absolute;top:0;left:0;right:0;z-index:20;display:flex;align-items:center;justify-content:space-between;padding:22px var(--pad)}
@@ -204,6 +198,10 @@ footer .copy-r{font-size:13px}
   header{padding:18px 20px}
   header nav{display:none}
   .copy{padding-top:86px}
+  /* phones: lift the van toward the middle of the hero */
+  .scene{--road:48%}
+  .stage{bottom:calc(var(--road) - 16px)}
+  .road .lane{top:20%}
   .copy .sub{font-size:15px;max-width:32ch}
   .cards{grid-template-columns:minmax(0,1fr);max-width:520px;gap:18px}
   .door .ph{aspect-ratio:16/9;border-radius:0 40px 0 0}
@@ -224,7 +222,7 @@ footer .copy-r{font-size:13px}
   h1{font-size:clamp(34px,9.6vw,60px);margin-top:10px}
   .copy .sub{font-size:14px;margin-top:10px}
   .thread-u{margin-top:8px}
-  .scene{--road:27%}
+  .scene{--road:44%}
 }
 /* phones held sideways */
 @media (orientation:landscape) and (max-height:520px){
@@ -254,10 +252,8 @@ footer .copy-r{font-size:13px}
 <body>
 
 <div id="loom" aria-hidden="true">
-  <div class="warp"></div>
-  <div class="weft"></div>
-  <div class="mark"><div class="wm"></div><p class="tag">A world of threads</p></div>
-  <span class="skip">Tap to skip</span>
+  <canvas></canvas>
+  <div class="mark"><div class="mask wm"></div><p class="tag">A world of threads</p></div>
 </div>
 
 <div id="prog"></div>
@@ -671,26 +667,94 @@ function heroIn(){
   return tl;
 }
 
-/* ----- loom ----- */
+/* ----- splash: 3D loom — gold warps drop in, coloured wefts weave over/under into a kilim, ~1.8s ----- */
 function loom(){
-  const L=$('#loom');
-  const n=innerWidth<700?14:26;
-  $('.warp',L).innerHTML='<i></i>'.repeat(n);
-  const cols=['#EEC55B','#FF5C00','#D3A179','#FCF6EB'];
-  $('.weft',L).innerHTML=Array.from({length:9},(_,i)=>`<i style="top:${8+i*10.5}%;background:${cols[i%4]};transform-origin:${i%2?'right':'left'}"></i>`).join('');
-  $('.mark .wm',L).innerHTML=Array.from({length:14},(_,i)=>`<b style="transform-origin:${i%2?'right':'left'}"></b>`).join('');
-  $('.mark .wm',L).style.cssText='-webkit-mask:url(assets/wordmark.png) center/contain no-repeat;mask:url(assets/wordmark.png) center/contain no-repeat';
-  const tl=gsap.timeline({onComplete:()=>{L.remove();heroIn()}});
-  tl.to($$('.warp i',L),{scaleY:1,duration:.6,stagger:{each:.02,from:'center'},ease:'power3.out'})
-    .to($$('.weft i',L),{scaleX:1,duration:.45,stagger:.05,ease:'power2.inOut'},'-=.3')
-    .to($$('.mark .wm b',L),{scaleX:1,duration:.4,stagger:.035,ease:'power2.out'},'-=.45')
-    .to($('.mark p',L),{opacity:1,duration:.4},'-=.2')
-    .to($$('.weft i',L),{scaleX:0,duration:.35,stagger:.025},'+=.3')
-    .to($('.mark',L),{y:-30,opacity:0,duration:.45,ease:'power2.in'},'<.1')
-    .to($$('.warp i',L),{yPercent:-100,duration:.6,stagger:{each:.016,from:'edges'},ease:'power3.in'},'<.15')
-    .to(L,{backgroundColor:'rgba(0,0,0,0)',duration:.4},'-=.4');
-  const skip=()=>tl.progress(1);
-  L.addEventListener('click',skip);addEventListener('keydown',skip,{once:true});
+  const L=$('#loom'),cv=$('canvas',L),g=cv.getContext('2d'),mark=$('.mark',L);
+  const dpr=DPR(),W=innerWidth,H=innerHeight;
+  cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);g.setTransform(dpr,0,0,dpr,0,0);
+  const portrait=W<H*0.9;
+  const cw=Math.min(W*(portrait?.8:.5),600);
+  const N=portrait?24:36, cell=cw/(N-1), M=Math.round(cw*(portrait?1.2:.62)/cell), ch=M*cell;
+  const PAL=['#8b1e1a','#c2552b','#22385a','#6b7838','#0f5a56','#4a1c38','#c4862a'];
+  const color=(i,j)=>{
+    const cols=N-1,e=Math.min(i,j,cols-1-i,M-1-j);
+    if(e===0)return '#1c130f';
+    if(e===1)return ((i+j)&1)?'#E9BE55':'#8b1e1a';
+    const S=10,R=5,x=i-2+R,y=j-2+R;
+    const ax=Math.floor(x/S),ay=Math.floor(y/S),cx=ax*S+R,cy=ay*S+R,dA=Math.abs(x-cx)+Math.abs(y-cy);
+    const bx=Math.round(x/S)*S,by=Math.round(y/S)*S,dB=Math.abs(x-bx)+Math.abs(y-by);
+    if(dA===dB)return '#ecdfc4';
+    const d=Math.min(dA,dB),k=dA<dB?ax*3+ay*5:bx/S*5+by/S*2+3;
+    if(d>=3)return PAL[((k%7)+7)%7];
+    return d===2?'#E9BE55':d===1?'#ecdfc4':'#1c130f';
+  };
+  // simple perspective camera
+  const f=Math.max(W,H)*1.15;let rx=0,ry=0,sc=1;
+  const P=(x,y,z)=>{
+    const cX=Math.cos(rx),sX=Math.sin(rx),cY=Math.cos(ry),sY=Math.sin(ry);
+    const y1=y*cX-z*sX,z1=y*sX+z*cX,x2=x*cY+z1*sY,z2=-x*sY+z1*cY,s=f/(f+z2)*sc;
+    return [W/2+x2*s,H/2+y1*s,s];
+  };
+  const clamp=v=>v<0?0:v>1?1:v,eo=t=>1-Math.pow(1-t,3),eio=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
+  const T={warpEnd:480,weftStart:200,weftSpan:640,weftDur:300,cam:1180,markIn:1060,fade:1440,end:1800};
+  const x0=-cw/2,y0=-ch/2,mid=(N-1)/2;
+  let started=false,t0=0;
+  function frame(now){
+    if(!t0)t0=now;const t=now-t0;
+    // camera: tilted low, swinging up to face the viewer
+    const c=eio(clamp(t/T.cam));
+    rx=1.0*(1-c);ry=-.42*(1-c);sc=.82+.18*c+(t>T.fade?.08*eo(clamp((t-T.fade)/(T.end-T.fade))):0);
+    g.clearRect(0,0,W,H);
+    // warps (gold strings, centre first)
+    const ww=Math.max(1,cell*.2);
+    g.lineCap='round';
+    for(let i=0;i<N;i++){
+      const st=Math.abs(i-mid)/mid*160,p=eo(clamp((t-st)/(T.warpEnd-160)));
+      if(p<=0)continue;
+      const x=x0+i*cell,a=P(x,y0-cell*.6,0),b=P(x,y0-cell*.6+(ch+cell*1.2)*p,0);
+      g.strokeStyle='rgba(238,197,91,.85)';g.lineWidth=ww*a[2];
+      g.beginPath();g.moveTo(a[0],a[1]);g.lineTo(b[0],b[1]);g.stroke();
+    }
+    // wefts: each row shoots across, alternating sides, weaving over/under the warps
+    const amp=cell*.28;g.lineCap='butt';
+    for(let j=0;j<M;j++){
+      const st=T.weftStart+j*(T.weftSpan/M),p=eo(clamp((t-st)/T.weftDur));
+      if(p<=0)continue;
+      const y=y0+(j+.5)*cell,dir=j&1?-1:1,reach=p*(N-1);
+      const full=Math.floor(reach),part=reach-full;
+      for(let k=0;k<=full&&k<N-1;k++){
+        const frac=k<full?1:part;if(frac<=0)break;
+        const c=dir>0?k:N-2-k,xa=x0+c*cell,xb=xa+cell;
+        const s0=dir>0?xa:xb-cell*frac,s1=dir>0?xa+cell*frac:xb;
+        const z=((c+j)&1)?amp:-amp;
+        const A=P(s0,y,0),B=P((s0+s1)/2,y,z*frac),C=P(s1,y,0);
+        g.strokeStyle=color(c,j);g.lineWidth=cell*.96*B[2];
+        g.beginPath();g.moveTo(A[0],A[1]);g.quadraticCurveTo(B[0]*2-(A[0]+C[0])/2,B[1]*2-(A[1]+C[1])/2,C[0],C[1]);g.stroke();
+        // thread sheen
+        const h=cell*.24;const A2=P(s0,y-h,0),B2=P((s0+s1)/2,y-h,z*frac),C2=P(s1,y-h,0);
+        g.strokeStyle=z<0?'rgba(255,255,255,.22)':'rgba(255,255,255,.1)';g.lineWidth=cell*.18*B[2];
+        g.beginPath();g.moveTo(A2[0],A2[1]);g.quadraticCurveTo(B2[0]*2-(A2[0]+C2[0])/2,B2[1]*2-(A2[1]+C2[1])/2,C2[0],C2[1]);g.stroke();
+        // warp passes over this weft at alternate crossings
+        if(k<full&&!((c+j)&1)){
+          const wx=dir>0?xb:xa,U=P(wx,y-cell*.5,0),D=P(wx,y+cell*.5,0);
+          g.strokeStyle='rgba(238,197,91,.9)';g.lineWidth=ww*U[2];
+          g.beginPath();g.moveTo(U[0],U[1]);g.lineTo(D[0],D[1]);g.stroke();
+        }
+      }
+      // shuttle spark at the leading edge
+      if(p<1){const hx=dir>0?x0+reach*cell:x0+(N-1-reach)*cell,S=P(hx,y,0);
+        g.fillStyle='rgba(255,236,190,.95)';g.shadowColor='rgba(238,197,91,.9)';g.shadowBlur=12;
+        g.beginPath();g.arc(S[0],S[1],cell*.32*S[2],0,6.283);g.fill();g.shadowBlur=0;}
+    }
+    // darken the finished carpet and reveal the wordmark
+    const m=eo(clamp((t-T.markIn)/320));
+    if(m>0){g.fillStyle=`rgba(0,0,0,${.7*m})`;g.fillRect(0,0,W,H)}
+    mark.style.opacity=m;mark.style.transform=`translate(-50%,-50%) scale(${.94+.06*m})`;
+    // hand over to the hero
+    if(t>T.fade){const o=1-eio(clamp((t-T.fade)/(T.end-T.fade)));L.style.opacity=o;if(!started){started=true;heroIn()}}
+    if(t<T.end)requestAnimationFrame(frame);else L.remove();
+  }
+  requestAnimationFrame(frame);
 }
 
 if(RM){ return; }
